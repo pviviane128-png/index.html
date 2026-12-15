@@ -6,19 +6,87 @@
   <title>Validador de Presença — Câmera</title>
   <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
   <style>
-    body { font-family: Arial, sans-serif; background: #f3f4f6; margin: 0; padding: 16px; color: #111827; }
-    .box { max-width: 480px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 18px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); }
-    h1 { font-size: 20px; margin: 0 0 12px 0; }
-    #reader { width: 100%; min-height: 250px; border-radius: 8px; overflow: hidden; background: #111827; }
-    .btn { width: 100%; margin-top: 12px; padding: 12px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; background: #1d4ed8; color: #ffffff; }
-    .btn.sec { background: #374151; }
-    .resultado { margin-top: 16px; padding: 16px; border-radius: 8px; border-left: 6px solid #6b7280; display: none; }
-    .resultado.ok { display: block; background: #f0fdf4; border-left-color: #15803d; }
-    .resultado.warn { display: block; background: #fffbeb; border-left-color: #d97706; }
-    .resultado.err { display: block; background: #fef2f2; border-left-color: #b91c1c; }
-    .titulo { font-size: 18px; font-weight: bold; margin-bottom: 8px; }
-    .avaliacao { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1; text-align: center; display: none; }
-    .avaliacao img { width: 190px; height: 190px; margin: 8px auto; display: block; }
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+      margin: 0;
+      padding: 16px;
+      color: #111827;
+    }
+    .box {
+      max-width: 480px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0 0 12px 0;
+    }
+    #reader {
+      width: 100%;
+      min-height: 250px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #111827;
+    }
+    .btn {
+      width: 100%;
+      margin-top: 12px;
+      padding: 12px;
+      font-size: 16px;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      background: #1d4ed8;
+      color: #ffffff;
+    }
+    .btn.sec {
+      background: #374151;
+    }
+    .resultado {
+      margin-top: 16px;
+      padding: 16px;
+      border-radius: 8px;
+      border-left: 6px solid #6b7280;
+      display: none;
+    }
+    .resultado.ok {
+      display: block;
+      background: #f0fdf4;
+      border-left-color: #15803d;
+    }
+    .resultado.warn {
+      display: block;
+      background: #fffbeb;
+      border-left-color: #d97706;
+    }
+    .resultado.err {
+      display: block;
+      background: #fef2f2;
+      border-left-color: #b91c1c;
+    }
+    .titulo {
+      font-size: 18px;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+    .avaliacao {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px dashed #cbd5e1;
+      text-align: center;
+      display: none;
+    }
+    .avaliacao img {
+      width: 190px;
+      height: 190px;
+      margin: 8px auto;
+      display: block;
+    }
   </style>
 </head>
 <body>
@@ -79,24 +147,63 @@
       }
     }
 
-    async function validarCodigo(idCodigo) {
+    function validarCodigo(idCodigo) {
       document.getElementById("avaliacaoBox").style.display = "none";
       mostrarResultado("warn", "Validando...", `Consultando código <strong>${idCodigo}</strong>...`);
 
-      try {
-        const endpoint = `${WEB_APP_URL}?formato=json&id=${encodeURIComponent(idCodigo)}`;
-        const resp = await fetch(endpoint);
-        const dados = await resp.json();
+      const callbackName = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+      const scriptTag = document.createElement("script");
+      let concluido = false;
 
-        mostrarResultado(dados.tipo || "err", dados.titulo || "Resposta", dados.detalhesHtml || "");
+      const timer = setTimeout(() => {
+        if (concluido) return;
+        concluido = true;
+        limparJsonp();
+        mostrarResultado(
+          "err",
+          "Falha de conexão",
+          "Tempo esgotado ao contactar o Web App. Verifique se o acesso está em 'Qualquer pessoa' ou se o domínio institucional bloqueia acesso externo."
+        );
+      }, 10000);
 
-        if (dados.qrAvaliacaoUrl && dados.urlAvaliacao) {
-          document.getElementById("avaliacaoImg").src = dados.qrAvaliacaoUrl;
-          document.getElementById("avaliacaoLink").href = dados.urlAvaliacao;
-          document.getElementById("avaliacaoBox").style.display = "block";
-        }
-      } catch (err) {
-        mostrarResultado("err", "Falha de conexão", "Não foi possível validar na planilha. Verifique a URL do Web App e o acesso 'Qualquer pessoa'.");
+      function limparJsonp() {
+        clearTimeout(timer);
+        try { delete window[callbackName]; } catch (_) { window[callbackName] = undefined; }
+        if (scriptTag.parentNode) scriptTag.parentNode.removeChild(scriptTag);
+      }
+
+      window[callbackName] = function(dados) {
+        if (concluido) return;
+        concluido = true;
+        limparJsonp();
+        tratarRespostaJsonp(dados);
+      };
+
+      scriptTag.onerror = function() {
+        if (concluido) return;
+        concluido = true;
+        limparJsonp();
+        mostrarResultado(
+          "err",
+          "Falha de conexão",
+          "Não foi possível carregar a resposta do Web App. Verifique a URL /exec e as permissões da implantação."
+        );
+      };
+
+      scriptTag.src = `${WEB_APP_URL}?formato=json&callback=${encodeURIComponent(callbackName)}&id=${encodeURIComponent(idCodigo)}`;
+      document.body.appendChild(scriptTag);
+    }
+
+    function tratarRespostaJsonp(dados) {
+      if (!dados) {
+        mostrarResultado("err", "Falha de conexão", "Resposta vazia do servidor.");
+        return;
+      }
+      mostrarResultado(dados.tipo || "err", dados.titulo || "Resposta", dados.detalhesHtml || "");
+      if (dados.qrAvaliacaoUrl && dados.urlAvaliacao) {
+        document.getElementById("avaliacaoImg").src = dados.qrAvaliacaoUrl;
+        document.getElementById("avaliacaoLink").href = dados.urlAvaliacao;
+        document.getElementById("avaliacaoBox").style.display = "block";
       }
     }
 
