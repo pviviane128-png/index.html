@@ -114,6 +114,15 @@
     let scanner = null;
     let travado = false;
 
+    function escaparTexto(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function extrairIdDoTexto(texto) {
       const limpo = String(texto || "").trim();
       try {
@@ -133,9 +142,12 @@
         await scanner.start(
           { facingMode: "environment" },
           { fps: 10, qrbox: { width: 220, height: 220 } },
-          (decodedText) => {
+          async (decodedText) => {
             if (travado) return;
             travado = true;
+            try {
+              await scanner.pause(true);
+            } catch (_) {}
             validarCodigo(extrairIdDoTexto(decodedText));
           },
           () => {}
@@ -149,7 +161,7 @@
 
     function validarCodigo(idCodigo) {
       document.getElementById("avaliacaoBox").style.display = "none";
-      mostrarResultado("warn", "Validando...", `Consultando código <strong>${idCodigo}</strong>...`);
+      mostrarResultado("warn", "Validando...", `Consultando código <strong>${escaparTexto(idCodigo)}</strong>...`);
 
       const callbackName = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
       const scriptTag = document.createElement("script");
@@ -214,10 +226,15 @@
       document.getElementById("resDetalhes").innerHTML = detalhesHtml;
     }
 
-    function lerProximo() {
+    async function lerProximo() {
       document.getElementById("resultado").className = "resultado";
       document.getElementById("avaliacaoBox").style.display = "none";
       travado = false;
+      if (scanner) {
+        try {
+          await scanner.resume();
+        } catch (_) {}
+      }
     }
 
     window.addEventListener("load", iniciarLeitor);
